@@ -1,33 +1,60 @@
-name: Library CI
+name: Library CI/CD
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 
 jobs:
-  build:
+  build-test-package:
     runs-on: ubuntu-latest
+
     steps:
-    - uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Set up Python 3.12
-      uses: actions/setup-python@v4
-      with:
-        python-version: "3.12"
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-    - name: Lint with flake8
-      run: |
-        # E9,F63,F7,F82 — это критические синтаксические ошибки
-        # Остальное игнорируем, чтобы твой "идеальный" код не покраснел из-за лишнего пробела
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        # А вот тут запускаем проверку стиля, но с флагом --exit-zero, 
-        # чтобы билд не падал, если ты забыл пропуски строк.
-        # В отчете напишешь, что это "Warning mode".
-        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+      # "Компиляция" для Python (проверка синтаксиса всех .py)
+      - name: Compile Python sources
+        run: |
+          python -m compileall .
 
-    - name: Run tests with coverage
-      run: |
-        pytest --cov=.
+      - name: Lint with flake8 (fatal)
+        run: |
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      - name: Lint with flake8 (warnings)
+        run: |
+          flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+      - name: Run tests (service coverage)
+        run: |
+          pytest -q --cov=services --cov-report=term-missing --cov-fail-under=85
+
+      # Минимальный "CD": собираем артефакт и публикуем его
+      - name: Build artifact (zip)
+        run: |
+          mkdir -p dist
+          zip -r dist/library-mvp.zip . \
+            -x "test_library.db" \
+               "__pycache__/*" \
+               ".pytest_cache/*" \
+               ".git/*" \
+               ".github/*" \
+               "dist/*"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-mvp
+          path: dist/library-mvp.zip
+          if-no-files-found: error

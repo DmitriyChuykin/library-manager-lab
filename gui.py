@@ -4,6 +4,47 @@ from datetime import date
 from services import LibraryService
 from models import Book, Reader
 
+
+def _create_tree_container(parent: ttk.Frame) -> ttk.Frame:
+    container = ttk.Frame(parent)
+    container.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+    return container
+
+
+def _create_tree_with_scrollbars(parent: ttk.Frame, columns: tuple[str, ...]) -> ttk.Treeview:
+    container = _create_tree_container(parent)
+
+    tree = ttk.Treeview(container, columns=columns, show="headings")
+    vsb = ttk.Scrollbar(container, orient="vertical", command=tree.yview)
+    hsb = ttk.Scrollbar(container, orient="horizontal", command=tree.xview)
+    tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+
+    tree.grid(row=0, column=0, sticky="nsew")
+    vsb.grid(row=0, column=1, sticky="ns")
+    hsb.grid(row=1, column=0, sticky="ew")
+
+    container.rowconfigure(0, weight=1)
+    container.columnconfigure(0, weight=1)
+
+    return tree
+
+
+def _autofit_tree_columns(tree: ttk.Treeview, rows: list[tuple], padding: int = 18, max_width: int = 380):
+    def estimate_px(s: str) -> int:
+        # приближённо: 8px на символ + padding
+        s = "" if s is None else str(s)
+        return min(max_width, max(60, len(s) * 8 + padding))
+
+    cols = tree["columns"]
+    for i, col in enumerate(cols):
+        header = tree.heading(col, option="text") or col
+        best = estimate_px(header)
+        for r in rows:
+            if i < len(r):
+                best = max(best, estimate_px(r[i]))
+        tree.column(col, width=best, stretch=False)
+
+
 class BooksFrame(ttk.Frame):
     def __init__(self, parent, service: LibraryService):
         super().__init__(parent)
@@ -24,11 +65,10 @@ class BooksFrame(ttk.Frame):
         ttk.Button(search_frame, text="Сброс", command=self.load_books).pack(side=tk.LEFT, padx=5)
 
         columns = ("id", "title", "author", "genre", "inventory_number", "total_count", "available_count", "status")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings")
+        self.tree = _create_tree_with_scrollbars(self, columns)
         for col in columns:
             self.tree.heading(col, text=col)
-        self.tree.column("id", width=40)
-        self.tree.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.tree.column("id", width=60, stretch=False)
 
         btn_frame = ttk.Frame(self)
         btn_frame.pack(fill=tk.X, padx=5, pady=5)
@@ -43,10 +83,14 @@ class BooksFrame(ttk.Frame):
         for row in self.tree.get_children():
             self.tree.delete(row)
         books = self.service.get_all_books()
+        rows: list[tuple] = []
         for b in books:
-            self.tree.insert("", tk.END, values=(b.id, b.title, b.author, b.genre,
-                                                 b.inventory_number, b.total_count,
-                                                 b.available_count, b.status))
+            row = (b.id, b.title, b.author, b.genre,
+                   b.inventory_number, b.total_count,
+                   b.available_count, b.status)
+            rows.append(row)
+            self.tree.insert("", tk.END, values=row)
+        _autofit_tree_columns(self.tree, rows)
 
     def search_books(self):
         title = self.search_title_var.get().strip()
@@ -54,10 +98,14 @@ class BooksFrame(ttk.Frame):
         for row in self.tree.get_children():
             self.tree.delete(row)
         books = self.service.search_books(title, author)
+        rows: list[tuple] = []
         for b in books:
-            self.tree.insert("", tk.END, values=(b.id, b.title, b.author, b.genre,
-                                                 b.inventory_number, b.total_count,
-                                                 b.available_count, b.status))
+            row = (b.id, b.title, b.author, b.genre,
+                   b.inventory_number, b.total_count,
+                   b.available_count, b.status)
+            rows.append(row)
+            self.tree.insert("", tk.END, values=row)
+        _autofit_tree_columns(self.tree, rows)
 
     def _get_selected_book_id(self) -> int | None:
         selected = self.tree.selection()
@@ -149,7 +197,8 @@ class BookDialog(tk.Toplevel):
             self.parent.load_books()
             self.destroy()
         except ValueError as e:
-            messagebox.showerror("Ошибка", str(e))
+            # в т.ч. дубликат инв. номера
+            messagebox.showwarning("Внимание", str(e))
 
 
 class ReadersFrame(ttk.Frame):
@@ -158,11 +207,10 @@ class ReadersFrame(ttk.Frame):
         self.service = service
 
         columns = ("id", "full_name", "card_number", "phone", "email", "is_blocked")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings")
+        self.tree = _create_tree_with_scrollbars(self, columns)
         for col in columns:
             self.tree.heading(col, text=col)
-        self.tree.column("id", width=40)
-        self.tree.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.tree.column("id", width=60, stretch=False)
 
         btn_frame = ttk.Frame(self)
         btn_frame.pack(fill=tk.X, padx=5, pady=5)
@@ -177,10 +225,14 @@ class ReadersFrame(ttk.Frame):
         for row in self.tree.get_children():
             self.tree.delete(row)
         readers = self.service.get_all_readers()
+        rows: list[tuple] = []
         for r in readers:
-            self.tree.insert("", tk.END, values=(r.id, r.full_name, r.card_number,
-                                                 r.phone, r.email,
-                                                 "Да" if r.is_blocked else "Нет"))
+            row = (r.id, r.full_name, r.card_number,
+                   r.phone, r.email,
+                   "Да" if r.is_blocked else "Нет")
+            rows.append(row)
+            self.tree.insert("", tk.END, values=row)
+        _autofit_tree_columns(self.tree, rows)
 
     def _get_selected_reader_id(self) -> int | None:
         selected = self.tree.selection()
@@ -195,16 +247,22 @@ class ReadersFrame(ttk.Frame):
 
     def edit_reader(self):
         reader_id = self._get_selected_reader_id()
-        if not reader_id: return
+        if not reader_id:
+            return
         reader = self.service.get_reader_by_id(reader_id)
-        if reader: ReaderDialog(self, self.service, reader=reader)
+        if reader:
+            ReaderDialog(self, self.service, reader=reader)
 
     def delete_reader(self):
         reader_id = self._get_selected_reader_id()
-        if not reader_id: return
+        if not reader_id:
+            return
         if messagebox.askyesno("Подтверждение", "Удалить выбранного читателя?"):
-            self.service.reader_repo.delete(reader_id)
-            self.load_readers()
+            try:
+                self.service.delete_reader(reader_id)
+                self.load_readers()
+            except Exception as e:
+                messagebox.showerror("Ошибка", str(e))
 
     def block_reader(self):
         reader_id = self._get_selected_reader_id()
@@ -267,6 +325,9 @@ class ReaderDialog(tk.Toplevel):
                 self.service.update_reader(self.reader)
             self.parent.load_readers()
             self.destroy()
+        except ValueError as e:
+            # в т.ч. дубликат номера билета
+            messagebox.showwarning("Внимание", str(e))
         except Exception as e:
             messagebox.showerror("Ошибка", str(e))
 
@@ -275,26 +336,33 @@ class LoansFrame(ttk.Frame):
     def __init__(self, parent, service: LibraryService):
         super().__init__(parent)
         self.service = service
+
+        columns = ("id", "book_id", "reader_id", "loan_date", "planned_return_date")
+        self.tree = _create_tree_with_scrollbars(self, columns)
+        for col in columns:
+            self.tree.heading(col, text=col)
+        self.tree.column("id", width=60, stretch=False)
+
         btn_frame = ttk.Frame(self)
         btn_frame.pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(btn_frame, text="Оформить выдачу", command=self.issue_book).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="Оформить возврат", command=self.return_book).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="Обновить", command=self.load_loans).pack(side=tk.LEFT, padx=5)
 
-        columns = ("id", "book_id", "reader_id", "loan_date", "planned_return_date")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings")
-        for col in columns: self.tree.heading(col, text=col)
-        self.tree.column("id", width=40)
-        self.tree.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
         self.load_loans()
 
     def load_loans(self):
-        for row in self.tree.get_children(): self.tree.delete(row)
+        for row in self.tree.get_children():
+            self.tree.delete(row)
         loans = self.service.get_active_loans()
+        rows: list[tuple] = []
         for l in loans:
-            self.tree.insert("", tk.END, values=(l.id, l.book_id, l.reader_id,
-                                                 l.loan_date.isoformat(),
-                                                 l.planned_return_date.isoformat()))
+            row = (l.id, l.book_id, l.reader_id,
+                   l.loan_date.isoformat(),
+                   l.planned_return_date.isoformat())
+            rows.append(row)
+            self.tree.insert("", tk.END, values=row)
+        _autofit_tree_columns(self.tree, rows)
 
     def _get_selected_loan_id(self) -> int | None:
         selected = self.tree.selection()
@@ -308,7 +376,8 @@ class LoansFrame(ttk.Frame):
 
     def return_book(self):
         loan_id = self._get_selected_loan_id()
-        if not loan_id: return
+        if not loan_id:
+            return
         try:
             self.service.return_book(loan_id)
             messagebox.showinfo("Успех", "Книга возвращена")
@@ -354,7 +423,11 @@ class IssueDialog(tk.Toplevel):
             if reader_idx == -1 or book_idx == -1:
                 messagebox.showerror("Ошибка", "Выберите читателя и книгу")
                 return
-            self.service.issue_book(self.book_items[book_idx].id, self.reader_items[reader_idx].id, date.fromisoformat(self.date_var.get().strip()))
+            self.service.issue_book(
+                self.book_items[book_idx].id,
+                self.reader_items[reader_idx].id,
+                date.fromisoformat(self.date_var.get().strip())
+            )
             messagebox.showinfo("Успех", "Выдача оформлена")
             self.parent.load_loans()
             self.destroy()
@@ -366,31 +439,44 @@ class ReportsFrame(ttk.Frame):
     def __init__(self, parent, service: LibraryService):
         super().__init__(parent)
         self.service = service
+
+        columns = ("loan_id", "book_title", "reader_name", "loan_date", "planned_return_date")
+        self.tree = _create_tree_with_scrollbars(self, columns)
+        for col in columns:
+            self.tree.heading(col, text=col)
+        self.tree.column("loan_id", width=80, stretch=False)
+
         btn_frame = ttk.Frame(self)
         btn_frame.pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(btn_frame, text="Книги на руках", command=self.show_active_loans).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="Просроченные книги", command=self.show_overdue).pack(side=tk.LEFT, padx=5)
 
-        columns = ("loan_id", "book_title", "reader_name", "loan_date", "planned_return_date")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings")
-        for col in columns: self.tree.heading(col, text=col)
-        self.tree.column("loan_id", width=60)
-        self.tree.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
-
     def _clear_tree(self):
-        for row in self.tree.get_children(): self.tree.delete(row)
+        for row in self.tree.get_children():
+            self.tree.delete(row)
 
     def _fill_tree(self, loans):
         self._clear_tree()
+        rows: list[tuple] = []
         for l in loans:
             book = self.service.get_book_by_id(l.book_id)
             reader = self.service.get_reader_by_id(l.reader_id)
-            self.tree.insert("", tk.END, values=(l.id, book.title if book else f"#{l.book_id}",
-                                                 reader.full_name if reader else f"#{l.reader_id}",
-                                                 l.loan_date.isoformat(), l.planned_return_date.isoformat()))
+            row = (
+                l.id,
+                book.title if book else f"#{l.book_id}",
+                reader.full_name if reader else f"#{l.reader_id}",
+                l.loan_date.isoformat(),
+                l.planned_return_date.isoformat()
+            )
+            rows.append(row)
+            self.tree.insert("", tk.END, values=row)
+        _autofit_tree_columns(self.tree, rows)
 
-    def show_active_loans(self): self._fill_tree(self.service.get_active_loans())
-    def show_overdue(self): self._fill_tree(self.service.get_overdue_loans())
+    def show_active_loans(self):
+        self._fill_tree(self.service.get_active_loans())
+
+    def show_overdue(self):
+        self._fill_tree(self.service.get_overdue_loans())
 
 
 class LibraryApp(tk.Tk):

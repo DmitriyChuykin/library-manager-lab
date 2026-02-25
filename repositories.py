@@ -1,6 +1,8 @@
+import sqlite3
 from datetime import date
 from database import Database
 from models import Book, Reader, Loan
+
 
 class BookRepository:
     def __init__(self, db: Database):
@@ -9,31 +11,44 @@ class BookRepository:
     def add(self, book: Book) -> int:
         conn = self.db.get_conn()
         cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO books(title, author, genre, inventory_number,
-                              total_count, available_count, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (book.title, book.author, book.genre, book.inventory_number,
-              book.total_count, book.available_count, book.status))
-        conn.commit()
-        book_id = cur.lastrowid
-        conn.close()
-        return book_id
+        try:
+            cur.execute("""
+                INSERT INTO books(title, author, genre, inventory_number,
+                                  total_count, available_count, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (book.title, book.author, book.genre, book.inventory_number,
+                  book.total_count, book.available_count, book.status))
+            conn.commit()
+            return cur.lastrowid
+        except sqlite3.IntegrityError as e:
+            msg = str(e)
+            if "books.inventory_number" in msg:
+                raise ValueError("Книга с таким инвентарным номером уже существует")
+            raise
+        finally:
+            conn.close()
 
     def update(self, book: Book):
         if book.id is None:
             raise ValueError("Book.id is None")
         conn = self.db.get_conn()
         cur = conn.cursor()
-        cur.execute("""
-            UPDATE books
-            SET title=?, author=?, genre=?, inventory_number=?,
-                total_count=?, available_count=?, status=?
-            WHERE id=?
-        """, (book.title, book.author, book.genre, book.inventory_number,
-              book.total_count, book.available_count, book.status, book.id))
-        conn.commit()
-        conn.close()
+        try:
+            cur.execute("""
+                UPDATE books
+                SET title=?, author=?, genre=?, inventory_number=?,
+                    total_count=?, available_count=?, status=?
+                WHERE id=?
+            """, (book.title, book.author, book.genre, book.inventory_number,
+                  book.total_count, book.available_count, book.status, book.id))
+            conn.commit()
+        except sqlite3.IntegrityError as e:
+            msg = str(e)
+            if "books.inventory_number" in msg:
+                raise ValueError("Книга с таким инвентарным номером уже существует")
+            raise
+        finally:
+            conn.close()
 
     def delete(self, book_id: int):
         conn = self.db.get_conn()
@@ -87,29 +102,42 @@ class ReaderRepository:
     def add(self, reader: Reader) -> int:
         conn = self.db.get_conn()
         cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO readers(full_name, card_number, phone, email, is_blocked)
-            VALUES (?, ?, ?, ?, ?)
-        """, (reader.full_name, reader.card_number, reader.phone,
-              reader.email, int(reader.is_blocked)))
-        conn.commit()
-        reader_id = cur.lastrowid
-        conn.close()
-        return reader_id
+        try:
+            cur.execute("""
+                INSERT INTO readers(full_name, card_number, phone, email, is_blocked)
+                VALUES (?, ?, ?, ?, ?)
+            """, (reader.full_name, reader.card_number, reader.phone,
+                  reader.email, int(reader.is_blocked)))
+            conn.commit()
+            return cur.lastrowid
+        except sqlite3.IntegrityError as e:
+            msg = str(e)
+            if "readers.card_number" in msg:
+                raise ValueError("Читатель с таким номером билета уже существует")
+            raise
+        finally:
+            conn.close()
 
     def update(self, reader: Reader):
         if reader.id is None:
             raise ValueError("Reader.id is None")
         conn = self.db.get_conn()
         cur = conn.cursor()
-        cur.execute("""
-            UPDATE readers
-            SET full_name=?, card_number=?, phone=?, email=?, is_blocked=?
-            WHERE id=?
-        """, (reader.full_name, reader.card_number, reader.phone,
-              reader.email, int(reader.is_blocked), reader.id))
-        conn.commit()
-        conn.close()
+        try:
+            cur.execute("""
+                UPDATE readers
+                SET full_name=?, card_number=?, phone=?, email=?, is_blocked=?
+                WHERE id=?
+            """, (reader.full_name, reader.card_number, reader.phone,
+                  reader.email, int(reader.is_blocked), reader.id))
+            conn.commit()
+        except sqlite3.IntegrityError as e:
+            msg = str(e)
+            if "readers.card_number" in msg:
+                raise ValueError("Читатель с таким номером билета уже существует")
+            raise
+        finally:
+            conn.close()
 
     def delete(self, reader_id: int):
         conn = self.db.get_conn()

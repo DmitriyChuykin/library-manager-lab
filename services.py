@@ -65,6 +65,11 @@ class LibraryService:
     def update_reader(self, reader: Reader):
         self.reader_repo.update(reader)
 
+    def delete_reader(self, reader_id: int):
+        # В будущем можно добавить бизнес-правила:
+        # например, запрет удаления при наличии активных выдач.
+        self.reader_repo.delete(reader_id)
+
     def block_reader(self, reader_id: int):
         r = self.reader_repo.get_by_id(reader_id)
         if not r:
